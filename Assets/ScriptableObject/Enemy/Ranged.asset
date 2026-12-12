@@ -15,11 +15,10 @@ MonoBehaviour:
   enemyName: RangedEnemy
   enemyType: 1
   maxHealth: 50
-  randomMovementRange: 0
-  patrolSpeed: 0
-  chaseSpeed: 0
-  attackRange: 0
+  attackRange: 10
   timeBetweenAttacks: 0
   meleeDamage: 0
   meleeHitRadius: 0
   projectile: {fileID: 11400000, guid: 96c52bc61eb3498499df268b2e0ed74a, type: 2}
+  moveSpeed: 5
+  chaseRange: 10

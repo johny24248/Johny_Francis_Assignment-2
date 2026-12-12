@@ -1,25 +1,17 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-
 public class EnemyIdleState : EnemyState
 {
     private Vector3 targetPos;
-    private Vector3 direction;
-    public EnemyIdleState(Enemy enemy, EnemyStateMachine enemyStateMachine) : base(enemy, enemyStateMachine)
-    {
-    }
 
-    public override void AnimationTriggerEvent(Enemy.AnimationTriggerType triggerType)
-    {
-        base.AnimationTriggerEvent(triggerType);
-    }
+    public EnemyIdleState(Enemy enemy, EnemyStateMachine enemyStateMachine) : base(enemy, enemyStateMachine) { }
 
     public override void EnterState()
     {
         base.EnterState();
         enemy.anim.SetBool("IsWalking", true);
-        targetPos = GetRandomPointInCircle();
+        SetNewRandomDestination();
     }
 
     public override void ExitState()
@@ -32,32 +24,32 @@ public class EnemyIdleState : EnemyState
     {
         base.FrameUpdate();
 
-        if(enemy.IsChaseArea)
-        {
-            enemyStateMachine.ChangeState(enemy.ChaseState);
-        }
-        else if (enemy.IsWithinStrikingDistance)
+        if (enemy.IsWithinStrikingDistance)
         {
             enemyStateMachine.ChangeState(enemy.AttackState);
+            return;
         }
-
-        direction = (targetPos - enemy.transform.position).normalized;
-        enemy.MoveEnemy(direction*enemy.RandomMovementSpeed);
-
-        if((enemy.transform.position - targetPos).sqrMagnitude < 0.01f)
+        else if (enemy.IsChaseArea)
         {
-            targetPos = GetRandomPointInCircle();
+            enemyStateMachine.ChangeState(enemy.ChaseState);
+            return;
+        }
+
+        if (!enemy.agent.pathPending && enemy.agent.remainingDistance <= enemy.agent.stoppingDistance)
+        {
+            SetNewRandomDestination();
         }
     }
 
-    public override void PhysicsUpdate()
-    {
-        base.PhysicsUpdate();
-    }
-    private Vector3 GetRandomPointInCircle()
+    private void SetNewRandomDestination()
     {
         Vector2 randomCircle = UnityEngine.Random.insideUnitCircle * enemy.RandomMovementRange;
-        return enemy.transform.position + new Vector3(randomCircle.x, 0f, randomCircle.y);
-    }
+        Vector3 randomPoint = enemy.transform.position + new Vector3(randomCircle.x, 0f, randomCircle.y);
 
+        if (UnityEngine.AI.NavMesh.SamplePosition(randomPoint, out UnityEngine.AI.NavMeshHit hit, enemy.RandomMovementRange, UnityEngine.AI.NavMesh.AllAreas))
+        {
+            targetPos = hit.position;
+            enemy.SetDestination(targetPos);
+        }
+    }
 }

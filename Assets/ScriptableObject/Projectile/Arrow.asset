@@ -16,4 +16,6 @@ MonoBehaviour:
   projectilePrefab: {fileID: 2283705945803728582, guid: 4910c374262e96c49be55939ac6c6e23, type: 3}
   damage: 20
   fireRate: 0
-  projectileSpeed: 10
+  projectileSpeed: 40
+  particlePrefab: {fileID: 0}
+  muzzlePoint: {fileID: 0}

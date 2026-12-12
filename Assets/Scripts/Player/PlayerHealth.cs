@@ -30,14 +30,13 @@ public class PlayerHealth : MonoBehaviour, IDamageable
         currentHealth -= damageAmount;
         currentHealth = Mathf.Clamp(currentHealth, 0, maxHealth);
 
-        Debug.Log($"Player took {damageAmount} damage. Current Health: {currentHealth}");
 
         UpdateHealthBar();
 
         if (currentHealth <= 0)
         {
             Die();
-            GameManager.Instance?.GameOver();
+            UIManager.Instance?.GameOver();
         }
     }
 

@@ -27,7 +27,7 @@ public class PlayerMovement : MonoBehaviour
     private bool m_isGrounded;
     private Rigidbody m_rb;
     private Transform m_cameraTransform;
-    private bool isAttacking = false;
+    private bool canMove = true;
 
     private void Awake()
     {
@@ -50,16 +50,17 @@ public class PlayerMovement : MonoBehaviour
     private void OnEnable()
     {
         if (InputActions != null) InputActions.FindActionMap("Player").Enable();
+        PlayerAttack.IsPlayerAttacking += HandleAttackState;
     }
 
     private void OnDisable()
     {
         if (InputActions != null) InputActions.FindActionMap("Player").Disable();
+        PlayerAttack.IsPlayerAttacking -= HandleAttackState;
     }
 
     private void Update()
     {
-
         m_moveAmt = m_moveAction != null ? m_moveAction.ReadValue<Vector2>() : Vector2.zero;
         m_lookAmt = m_lookAction != null ? m_lookAction.ReadValue<Vector2>() : Vector2.zero;
         m_isSprinting = m_sprintAction != null && m_sprintAction.IsPressed();
@@ -76,10 +77,18 @@ public class PlayerMovement : MonoBehaviour
             m_Animator.SetBool("isGrounded", m_isGrounded);
         }
     }
+    private void HandleAttackState(bool isAttacking)
+    {
+        canMove = !isAttacking;
+    }
 
     private void FixedUpdate()
     {
-        if (isAttacking) return;
+        if (!canMove)
+        {
+            m_rb.linearVelocity = new Vector3(0, m_rb.linearVelocity.y, 0f);
+            return;
+        }
         Move();
     }
 
@@ -88,17 +97,6 @@ public class PlayerMovement : MonoBehaviour
         if (!m_isGrounded) return;
         m_rb.AddForce(Vector3.up * m_jumpSpeed, ForceMode.Impulse);
         if (m_Animator != null) m_Animator.SetTrigger("Jump");
-    }
-
-    private void HandleAttackState(bool attacking)
-    {
-        isAttacking = attacking;
-
-        // Immediately stop any leftover sliding velocity when an attack starts
-        if (isAttacking && m_rb != null)
-        {
-            m_rb.linearVelocity = new Vector3(0f, m_rb.linearVelocity.y, 0f);
-        }
     }
 
     private void Move()

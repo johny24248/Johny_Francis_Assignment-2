@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2a6cd2f0517b144884984eb489c891b, type: 3}
+  m_Name: Grenade
+  m_EditorClassIdentifier: Assembly-CSharp::WeaponData
+  weaponName: Grenade
+  weaponPrefab: {fileID: 4286056980822845775, guid: ad4bfbd513b41fb41b120e6bfd05a1e1, type: 3}
+  animatorWeaponTypeID: 4
+  projectileData: {fileID: 0}
+  meleeDamage: 50
+  meleeRange: 1.5
+  meleeRadius: 0.5
+  throwForce: 7
+  upwardForce: 6
+  explosionDelay: 3
+  explosionRadius: 5
+  explosionDamage: 40
+  explosionForce: 500
+  explosionEffect: {fileID: 6919067970783010578, guid: a62f81c700f33b54b895ddd2e13c0dd2, type: 3}
+  grenadePrefab: {fileID: 4286056980822845775, guid: 5f4660d4704d04d48b8fc21af4d4ded8, type: 3}

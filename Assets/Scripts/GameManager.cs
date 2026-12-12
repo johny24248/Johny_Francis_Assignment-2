@@ -1,122 +1,90 @@
+using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 public class GameManager : MonoBehaviour
 {
-    public static GameManager Instance;
-
-    public enum GameState
-    {
-        MainMenu,
-        Playing,
-        Paused,
-        GameOver
-    }
-
-    public GameState CurrentState { get; private set; }
+    public static GameManager Instance { get; private set; }
 
     public int Score { get; private set; }
+    public int HighScore { get; private set; }
+    public bool IsGameplayActive { get; private set; }
 
-    [Header("UI Panels")]
-    [SerializeField] private GameObject mainMenuPanel;
-    [SerializeField] private GameObject gameplayUI;
-    [SerializeField] private GameObject pausePanel;
-    [SerializeField] private GameObject gameOverPanel;
+    public static event Action<int> OnScoreChanged;
+    public static event Action<int> OnHighScoreChanged;
+    public static event Action OnGameOverTriggered;
 
     private void Awake()
     {
         if (Instance == null)
+        {
             Instance = this;
+            LoadSavedScore();
+        }
         else
+        {
             Destroy(gameObject);
-
-        SetCursor();
+        }
     }
 
-    private void Start()
+    private void LoadSavedScore()
     {
-        Time.timeScale = 1f;
-
-        SetCursor();
-
-        Score = 0;
-        CurrentState = GameState.MainMenu;
-
-        mainMenuPanel.SetActive(true);
-        gameplayUI.SetActive(false);
-        pausePanel.SetActive(false);
-        gameOverPanel.SetActive(false);
+        ScoreSaveData data = SaveSystem.LoadData();
+        HighScore = data.highScore;
+        OnHighScoreChanged?.Invoke(HighScore);
     }
 
-    public void StartGame()
+    private void OnEnable()
     {
-        Score = 0;
-        CurrentState = GameState.Playing;
+        if (Instance != this) return;
+        UIManager.OnAnyMenuOpenChanged += HandleMenuVisibilityChanged;
+    }
 
-        SetCursor();
+    private void OnDisable()
+    {
+        if (Instance != this) return;
+        UIManager.OnAnyMenuOpenChanged -= HandleMenuVisibilityChanged;
+    }
 
-        Time.timeScale = 1f;
+    private void HandleMenuVisibilityChanged(bool isMenuOpen)
+    {
+        IsGameplayActive = !isMenuOpen;
+        Time.timeScale = isMenuOpen ? 0f : 1f;
+    }
 
-        mainMenuPanel.SetActive(false);
-        gameplayUI.SetActive(true);
+    public void TriggerGameOver()
+    {
+        if (!IsGameplayActive) return;
 
-        UIManager.Instance?.UpdateScore(Score);
+        SaveSystem.SaveScore(Score);
+        OnGameOverTriggered?.Invoke();
     }
 
     public void AddScore(int amount)
     {
-        if (CurrentState != GameState.Playing)
-            return;
+        if (!IsGameplayActive || amount <= 0) return;
 
         Score += amount;
-        UIManager.Instance?.UpdateScore(Score);
+        OnScoreChanged?.Invoke(Score);
+
+        if (Score > HighScore)
+        {
+            HighScore = Score;
+            SaveSystem.SaveScore(Score);
+            OnHighScoreChanged?.Invoke(HighScore);
+        }
     }
 
-    public void PauseGame()
+    public void ResetScore()
     {
-        if (CurrentState != GameState.Playing)
-            return;
-
-        SetCursor();
-
-        CurrentState = GameState.Paused;
-        Time.timeScale = 0f;
-        pausePanel.SetActive(true);
+        Score = 0;
+        OnScoreChanged?.Invoke(Score);
     }
 
-    public void ResumeGame()
+    public void ReloadGame()
     {
-        CurrentState = GameState.Playing;
-        Time.timeScale = 1f;
-        pausePanel.SetActive(false);
-        SetCursor();
-    }
-    private void SetCursor()
-    {
-        Cursor.visible = true;
-        Cursor.lockState = CursorLockMode.None;
-    }
-    public void GameOver()
-    {
-        if (CurrentState != GameState.Playing)
-            return;
-
-        SetCursor();
-
-        CurrentState = GameState.GameOver;
-        Time.timeScale = 0f;
-        gameOverPanel.SetActive(true);
-    }
-
-    public void ReturnToMainMenu()
-    {
+        SaveSystem.SaveScore(Score);
         Time.timeScale = 1f;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
-        SetCursor();
-    }
-
-    public void QuitGame()
-    {
-        Application.Quit();
     }
 }

@@ -13,17 +13,14 @@ public class EnemyMeleeAttackState : EnemyState
     public override void EnterState()
     {
         base.EnterState();
-        enemy.MoveEnemy(Vector3.zero);
-        // Set timer to max so the first swing starts immediately upon entering range
+        enemy.StopMoving();
         timer = enemy.Data != null ? enemy.Data.timeBetweenAttacks : 2f;
     }
 
     public override void FrameUpdate()
     {
         base.FrameUpdate();
-        enemy.MoveEnemy(Vector3.zero);
 
-        // Smoothly rotate toward the player
         Vector3 lookDir = playerTransform.position - enemy.transform.position;
         lookDir.y = 0f;
         if (lookDir.sqrMagnitude > 0.01f)
@@ -33,7 +30,6 @@ public class EnemyMeleeAttackState : EnemyState
 
         float attackCooldown = enemy.Data != null ? enemy.Data.timeBetweenAttacks : 2f;
 
-        // Only trigger the animation here—damage happens in AnimationTriggerEvent
         if (timer >= attackCooldown)
         {
             timer = 0f;
@@ -49,7 +45,6 @@ public class EnemyMeleeAttackState : EnemyState
         timer += Time.deltaTime;
     }
 
-    // Runs ONCE per swing when the Animation Event fires
     public override void AnimationTriggerEvent(Enemy.AnimationTriggerType triggerType)
     {
         base.AnimationTriggerEvent(triggerType);
@@ -72,7 +67,6 @@ public class EnemyMeleeAttackState : EnemyState
 
         foreach (Collider hit in hits)
         {
-            // Ignore the enemy's own colliders
             if (hit.transform.root == enemy.transform.root)
                 continue;
 

@@ -16,3 +16,14 @@ MonoBehaviour:
   weaponPrefab: {fileID: 6617387790885173223, guid: 7d10269a9857b7d43b0ce81add2a0cf5, type: 3}
   animatorWeaponTypeID: 3
   projectileData: {fileID: 11400000, guid: c46a6c536c223ba4689fed832f71b990, type: 2}
+  meleeDamage: 10
+  meleeRange: 1.5
+  meleeRadius: 0.5
+  throwForce: 0
+  upwardForce: 0
+  explosionDelay: 0
+  explosionRadius: 0
+  explosionDamage: 0
+  explosionForce: 0
+  explosionEffect: {fileID: 0}
+  grenadePrefab: {fileID: 0}

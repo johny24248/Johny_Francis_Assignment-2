@@ -17,3 +17,4 @@ MonoBehaviour:
   damage: 30
   fireRate: 0
   projectileSpeed: 30
+  particlePrefab: {fileID: 4758835955088413611, guid: 1bb36bd5ffbd1414ead5008544972d51, type: 3}

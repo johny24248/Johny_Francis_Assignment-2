@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using UnityEngine.VFX;
 
 public class PlayerAttack : MonoBehaviour
 {
@@ -14,9 +16,13 @@ public class PlayerAttack : MonoBehaviour
         public GameObject pickupPrefab;
         public int animatorWeaponTypeID;
         public Button weaponButton;
-
+        public Transform muzzlePoint;
+        public VisualEffect slashVFX;
+        public bool isGrenade; 
+        [HideInInspector] public int grenadeCount;
         [HideInInspector] public WeaponData weaponData;
     }
+    public static Transform CurrentMuzzlePoint { get; private set; }
 
     [Header("All Possible Weapons")]
     [SerializeField] private List<WeaponSlot> totalWeaponList;
@@ -31,9 +37,9 @@ public class PlayerAttack : MonoBehaviour
     public static event Action<bool> OnAttackStateChanged;
 
     public static event Action<string> OnWeaponChanged;
-
     public static Projectile CurrentProjectile { get; private set; }
-    private bool isAttacking = false;
+    private bool isAttacking;
+    public static event Action<bool> IsPlayerAttacking;
     [SerializeField] private MonoBehaviour playerMovementScript;
     [Header("Melee Attack")]
     [SerializeField] private Transform meleeAttackPoint;
@@ -41,17 +47,19 @@ public class PlayerAttack : MonoBehaviour
     [Header("Inventory Drop")]
     [SerializeField] private Transform dropPoint;
 
+    public static Transform PlayerTransform { get; private set; }
+
+    [Header("Keyboard Auto-Aim")]
+    [SerializeField] private float autoAimRange = 20f;
+    [SerializeField] private float autoAimAngle = 35f;
+
     private void Awake()
     {
+        PlayerTransform = transform;
         attackAction = InputSystem.actions.FindAction("Player/Attack");
         attackAnimator = GetComponent<Animator>();
     }
 
-    private void Start()
-    {
-        if (playerMovementScript != null)
-            playerMovementScript.enabled = true;
-    }
     private void OnEnable()
     {
         attackAction?.Enable();
@@ -74,186 +82,155 @@ public class PlayerAttack : MonoBehaviour
             DropCurrentWeapon();
             Debug.Log("WeaponSpawned");
         }
-        if (attackAction != null && attackAction.WasPressedThisFrame()) Attack();
+        if (Keyboard.current.fKey.wasPressedThisFrame) Attack();
     }
 
+    public static Vector3 GetPlayerShootDirection(Vector3 muzzlePosition, float range = 20f, float maxAngle = 35f)
+    {
+        if (PlayerTransform == null) return Vector3.forward;
+
+        Vector3 flatForward = PlayerTransform.forward;
+        flatForward.y = 0f;
+        flatForward.Normalize();
+
+        GameObject[] enemies = GameObject.FindGameObjectsWithTag("Enemy");
+        Transform bestTarget = null;
+        float closestDist = range;
+
+        foreach (GameObject enemy in enemies)
+        {
+            if (!enemy.activeInHierarchy) continue;
+
+            Vector3 toEnemy = enemy.transform.position - PlayerTransform.position;
+            Vector3 flatToEnemy = new Vector3(toEnemy.x, 0f, toEnemy.z);
+            float dist = flatToEnemy.magnitude;
+
+            if (dist <= closestDist && Vector3.Angle(flatForward, flatToEnemy) <= maxAngle)
+            {
+                closestDist = dist;
+                bestTarget = enemy.transform;
+            }
+        }
+
+        if (bestTarget != null)
+        {
+            Vector3 targetPoint = bestTarget.position + Vector3.up * 1.0f;
+            return (targetPoint - muzzlePosition).normalized;
+        }
+
+        return flatForward;
+    }
 
     private void OnWeaponCollected(WeaponData collectedWeapon)
     {
-        if (collectedWeapon == null ||
-            collectedInventory.Exists(x => x.weaponName == collectedWeapon.weaponName))
+        if (collectedWeapon == null) return;
+
+        int existingIndex = collectedInventory.FindIndex(x => x.weaponName == collectedWeapon.weaponName);
+        if (existingIndex != -1)
+        {
+            if (collectedWeapon.grenadePrefab != null)
+            {
+                var existing = collectedInventory[existingIndex];
+                existing.grenadeCount++;
+                collectedInventory[existingIndex] = existing;
+            }
             return;
+        }
 
-        int index = totalWeaponList.FindIndex(
-            x => x.weaponName == collectedWeapon.weaponName
-        );
-
+        int index = totalWeaponList.FindIndex(x => x.weaponName == collectedWeapon.weaponName);
         if (index == -1) return;
 
         WeaponSlot slot = totalWeaponList[index];
         slot.weaponData = collectedWeapon;
+        if (collectedWeapon.grenadePrefab != null) slot.grenadeCount = 1;
 
         if (slot.weaponButton != null && uiButtonParent != null)
         {
             Button btnObj = Instantiate(slot.weaponButton, uiButtonParent);
             slot.weaponButton = btnObj;
-
             string nameToEquip = slot.weaponName;
-
-            btnObj.onClick.AddListener(() =>
-            {
-                int weaponIndex = collectedInventory.FindIndex(
-                    x => x.weaponName == nameToEquip
-                );
-
-                DropWeaponByIndex(weaponIndex);
-            });
+            btnObj.onClick.AddListener(() => DropWeaponByIndex(collectedInventory.FindIndex(x => x.weaponName == nameToEquip)));
         }
 
-        if (slot.weaponInHand != null)
-            slot.weaponInHand.SetActive(false);
-
+        if (slot.weaponInHand != null) slot.weaponInHand.SetActive(false);
         collectedInventory.Add(slot);
-
-        if (collectedInventory.Count == 1)
-            EquipWeaponByIndex(0);
+        if (collectedInventory.Count == 1) EquipWeaponByIndex(0);
     }
-
-
-    public void DropWeaponByIndex(int index)
+    public void DropWeaponByIndex(int index, bool spawnPickup = true)
     {
         if (index < 0 || index >= collectedInventory.Count)
             return;
 
         WeaponSlot slot = collectedInventory[index];
 
-
-        if (slot.pickupPrefab == null)
-        {
-            Debug.LogError(slot.weaponName + " Pickup Prefab is missing!");
-            return;
-        }
-
-        if (dropPoint == null)
-        {
-            Debug.LogError("Drop Point is missing!");
-            return;
-        }
-
-        Debug.Log("Pickup Prefab: " + slot.pickupPrefab.name);
-        Debug.Log("Drop Point: " + dropPoint.name);
-
-        // Hide the existing weapon in player's hand
         if (slot.weaponInHand != null)
             slot.weaponInHand.SetActive(false);
 
-        // Remove the inventory button
         if (slot.weaponButton != null)
             Destroy(slot.weaponButton.gameObject);
 
-        // Spawn pickup at the drop point
-        GameObject droppedItem = Instantiate(
-            slot.pickupPrefab,
-            dropPoint.position,
-            dropPoint.rotation
-        );
+        if (spawnPickup)
+        {
+            if (slot.pickupPrefab == null || dropPoint == null)
+            {
+                Debug.LogError("Pickup Prefab or Drop Point is missing!");
+                return;
+            }
 
-        PlayerItem item = droppedItem.GetComponent<PlayerItem>();
+            GameObject droppedItem = Instantiate(slot.pickupPrefab, dropPoint.position, dropPoint.rotation);
+            if (droppedItem.TryGetComponent(out PlayerItem item))
+                item.SetWeaponData(slot.weaponData);
+        }
 
-        if (item != null)
-            item.SetWeaponData(slot.weaponData);
-
-        // Remove weapon from inventory
         collectedInventory.RemoveAt(index);
 
-        // Update equipped weapon
         if (collectedInventory.Count > 0)
         {
-            int nextIndex = Mathf.Min(index, collectedInventory.Count - 1);
-            EquipWeaponByIndex(nextIndex);
+            EquipWeaponByIndex(Mathf.Min(index, collectedInventory.Count - 1));
         }
         else
         {
             currentInventoryIndex = -1;
             CurrentProjectile = null;
+            CurrentMuzzlePoint = null;
             attackAnimator?.SetInteger("WeaponType", 0);
             OnWeaponChanged?.Invoke("None");
         }
     }
+
     public void DropCurrentWeapon()
     {
         DropWeaponByIndex(currentInventoryIndex);
     }
-    //public void DropCurrentWeapon()
-    //{
-    //    if (currentInventoryIndex < 0 ||
-    //        currentInventoryIndex >= collectedInventory.Count)
-    //        return;
-
-    //    WeaponSlot slot = collectedInventory[currentInventoryIndex];
-
-    //    if (slot.weaponData == null)
-    //        return;
-
-    //    if (slot.pickupPrefab == null || dropPoint == null)
-    //    {
-    //        Debug.LogWarning("Pickup Prefab or Drop Point is missing!");
-    //        return;
-    //    }
-
-    //    // Hide existing weapon in hand
-    //    if (slot.weaponInHand != null)
-    //        slot.weaponInHand.SetActive(false);
-
-    //    // Remove inventory button
-    //    if (slot.weaponButton != null)
-    //        Destroy(slot.weaponButton.gameObject);
-
-    //    // Spawn world pickup
-    //    GameObject droppedItem = Instantiate(
-    //        slot.pickupPrefab,
-    //        dropPoint.position,
-    //        dropPoint.rotation
-    //    );
-
-    //    DropWeaponByIndex(currentInventoryIndex);
-
-    //    PlayerItem item = droppedItem.GetComponent<PlayerItem>();
-
-    //    if (item != null)
-    //        item.SetWeaponData(slot.weaponData);
-
-    //    // Remove from inventory
-    //    collectedInventory.RemoveAt(currentInventoryIndex);
-
-    //    currentInventoryIndex = -1;
-    //    CurrentProjectile = null;
-
-    //    if (collectedInventory.Count > 0)
-    //    {
-    //        EquipWeaponByIndex(0);
-    //    }
-    //    else
-    //    {
-    //        attackAnimator?.SetInteger("WeaponType", 0);
-    //        OnWeaponChanged?.Invoke("None");
-    //    }
-    //}
-
 
     public void PerformPlayerMeleeAttack()
     {
         Debug.Log("PLAYER MELEE ATTACK EVENT TRIGGERED!");
 
-        if (meleeAttackPoint == null)
-        {
-            Debug.LogError("MeleeAttackPoint is not assigned!");
-            return;
-        }
-
         if (currentInventoryIndex < 0)
         {
             Debug.LogError("No weapon equipped!");
+            return;
+        }
+
+        WeaponSlot activeSlot = collectedInventory[currentInventoryIndex];
+        if (activeSlot.slashVFX != null && activeSlot.muzzlePoint != null)
+        {
+            Debug.Log("sword slash");
+            VisualEffect spawnedSlash = Instantiate(
+                activeSlot.slashVFX,
+                activeSlot.muzzlePoint.position,
+                activeSlot.muzzlePoint.rotation
+            );
+            spawnedSlash.gameObject.SetActive(true);
+            spawnedSlash.Play();
+
+            Destroy(spawnedSlash.gameObject, 2f);
+        }
+
+        if (meleeAttackPoint == null)
+        {
+            Debug.LogError("MeleeAttackPoint is not assigned!");
             return;
         }
 
@@ -284,6 +261,7 @@ public class PlayerAttack : MonoBehaviour
             }
         }
     }
+
     private void CycleWeapon()
     {
         if (collectedInventory.Count == 0) return;
@@ -299,6 +277,7 @@ public class PlayerAttack : MonoBehaviour
         WeaponSlot activeSlot = collectedInventory[currentInventoryIndex];
 
         CurrentProjectile = activeSlot.weaponData != null ? activeSlot.weaponData.projectileData : null;
+        CurrentMuzzlePoint = activeSlot.muzzlePoint;
 
         attackAnimator?.SetInteger("WeaponType", activeSlot.animatorWeaponTypeID);
 
@@ -311,21 +290,71 @@ public class PlayerAttack : MonoBehaviour
         OnWeaponChanged?.Invoke(activeSlot.weaponName);
     }
 
+
+    public void PerformPlayerGrenadeThrow()
+    {
+        if (currentInventoryIndex < 0) return;
+
+        var activeSlot = collectedInventory[currentInventoryIndex];
+        var weapon = activeSlot.weaponData;
+        if (weapon == null || weapon.grenadePrefab == null || activeSlot.grenadeCount <= 0) return;
+
+        activeSlot.grenadeCount--;
+        collectedInventory[currentInventoryIndex] = activeSlot;
+
+        Transform spawnPoint = activeSlot.muzzlePoint != null ? activeSlot.muzzlePoint : transform;
+        GameObject grenadeObj = Instantiate(weapon.grenadePrefab, spawnPoint.position, spawnPoint.rotation);
+
+        if (grenadeObj.TryGetComponent(out Grenade grenade)) grenade.SetWeaponData(weapon);
+        if (grenadeObj.TryGetComponent(out Rigidbody rb)) rb.AddForce(transform.forward * weapon.throwForce, ForceMode.VelocityChange);
+        if (activeSlot.weaponInHand != null) activeSlot.weaponInHand.SetActive(false);
+    }
     private void Attack()
     {
+        if (currentInventoryIndex < 0) return;
+
+        var activeSlot = collectedInventory[currentInventoryIndex];
+        if (activeSlot.weaponData.grenadePrefab != null && activeSlot.grenadeCount <= 0) return;
+
         if (attackAnimator != null)
         {
-            isAttacking = true;
+            IsAttacking = true;
             if (playerMovementScript != null) playerMovementScript.enabled = false;
             OnAttackStateChanged?.Invoke(true);
             attackAnimator.SetTrigger("Attack");
         }
     }
+
+    public bool IsAttacking
+    {
+        get => isAttacking;
+        set
+        {
+            if (isAttacking == value) return;
+
+            isAttacking = value;
+            IsPlayerAttacking?.Invoke(isAttacking);
+        }
+    }
+    public void PlayerAttacking()
+    {
+        IsAttacking = !IsAttacking;
+    }
     public void EndAttack()
     {
-        Debug.Log("END ATTACK CALLED!");
-        isAttacking = false;
+        IsAttacking = false;
         if (playerMovementScript != null) playerMovementScript.enabled = true;
         OnAttackStateChanged?.Invoke(false);
+
+        if (currentInventoryIndex < 0) return;
+
+        var activeSlot = collectedInventory[currentInventoryIndex];
+        if (activeSlot.weaponData.grenadePrefab != null)
+        {
+            if (activeSlot.grenadeCount > 0 && activeSlot.weaponInHand != null)
+                activeSlot.weaponInHand.SetActive(true);
+            else if (activeSlot.grenadeCount <= 0)
+                DropWeaponByIndex(currentInventoryIndex, false); 
+        }
     }
-}
+    }

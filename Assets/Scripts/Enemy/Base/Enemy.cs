@@ -1,11 +1,12 @@
 using UnityEngine;
+using UnityEngine.AI;
 
-public class Enemy : MonoBehaviour, IDamageable, IEnemyMovable, ITriggerCheckable
+public class Enemy : MonoBehaviour, IDamageable
 {
     [field: SerializeField] public float maxHealth { get; set; } = 100f;
     public float currentHealth { get; set; }
-    public Rigidbody rb { get; set; }
-    public bool IsFacingRight { get; set; } = true;
+    public Rigidbody rb { get; private set; }
+    public bool IsFacingRight { get; private set; } = true;
     #region StateMachine variables
     public EnemyStateMachine StateMachine { get; set; }
     public EnemyIdleState IdleState { get; set; }
@@ -28,37 +29,93 @@ public class Enemy : MonoBehaviour, IDamageable, IEnemyMovable, ITriggerCheckabl
     private bool isDead = false;
 
     public Animator anim { get; private set; }
-private void Awake()
-{
-    StateMachine = new EnemyStateMachine();
-    IdleState = new EnemyIdleState(this, StateMachine);
-    ChaseState = new EnemyChaseState(this, StateMachine);
-        if (Data.enemyType == EnemyType.Ranged)
-        {
-            AttackState = new EnemyRangedAttackState(this, StateMachine);
-        }
-        else
-        {
-            AttackState = new EnemyMeleeAttackState(this, StateMachine);
-        }
-    }
 
-    private void Start()
+    public NavMeshAgent agent { get; private set; }
+
+    [Header("Detection Settings")]
+    [SerializeField] private float chaseRadius = 12f;
+    [SerializeField] private float attackRadius = 3f; 
+    private Transform playerTransform;
+
+    private ObjectPool pool;
+    private GameObject sourcePrefab;
+    private void Awake()
     {
-        maxHealth = Data.maxHealth;
-        currentHealth = maxHealth;
         rb = GetComponent<Rigidbody>();
         anim = GetComponent<Animator>();
-        StateMachine.Initialize(IdleState);
+        agent = GetComponent<NavMeshAgent>();
+        agent.updateRotation = false;
+        maxHealth = Data.maxHealth;
+
+        StateMachine = new EnemyStateMachine();
+        IdleState = new EnemyIdleState(this, StateMachine);
+        ChaseState = new EnemyChaseState(this, StateMachine);
+        AttackState = Data.enemyType == EnemyType.Ranged
+            ? (EnemyState)new EnemyRangedAttackState(this, StateMachine)
+            : new EnemyMeleeAttackState(this, StateMachine);
+    }
+    private void OnEnable()
+    {
+        isDead = false;
+        currentHealth = maxHealth;
+        if (agent.isOnNavMesh) { agent.isStopped = false; agent.ResetPath(); }
+
+        if (StateMachine.CurrentEnemyState == null) StateMachine.Initialize(IdleState);
+        else StateMachine.ChangeState(IdleState);
+    }
+    private void Start()
+    {
+        playerTransform = GameObject.FindGameObjectWithTag("Player")?.transform;
+    }
+    public void SetPool(ObjectPool objectPool, GameObject prefab)
+    {
+        pool = objectPool;
+        sourcePrefab = prefab;
+        if (ProjectilePool == null) ProjectilePool = objectPool;
     }
     private void Update()
     {
         if (StateMachine == null || StateMachine.CurrentEnemyState == null) return;
+
+        if (playerTransform != null)
+        {
+            float dist = Vector3.Distance(transform.position, playerTransform.position);
+            float attackRange = (Data != null) ? Data.attackRange : 2f;
+            float chaseRange = (Data != null) ? Data.chaseRange : 15f; 
+
+            IsWithinStrikingDistance = dist <= attackRange;
+            IsChaseArea = dist <= chaseRange;
+        }
+
+
         StateMachine.CurrentEnemyState.FrameUpdate();
-        float currentSpeed = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z).magnitude;
+
+        float currentSpeed = agent.velocity.magnitude;
         anim.SetFloat("Speed", currentSpeed, 0.1f, Time.deltaTime);
+
+        if (agent.velocity.sqrMagnitude > 0.01f)
+        {
+            RotateTowardsMovement(agent.velocity);
+        }
+    }
+    public void SetDestination(Vector3 targetPosition)
+    {
+        if (agent != null && agent.isOnNavMesh)
+        {
+            agent.isStopped = false;
+            agent.SetDestination(targetPosition);
+        }
     }
 
+    public void StopMoving()
+    {
+        if (agent != null && agent.isOnNavMesh)
+        {
+            agent.isStopped = true;
+            agent.ResetPath();
+            agent.velocity = Vector3.zero;
+        }
+    }
     private void FixedUpdate()
     {
         if (StateMachine == null || StateMachine.CurrentEnemyState == null) return;
@@ -79,22 +136,15 @@ private void Awake()
             Die();
         }
     }
-
     public void Die()
     {
         if (isDead) return;
-
         isDead = true;
-
+        StopMoving();
         GameManager.Instance?.AddScore(scoreValue);
 
-        Destroy(gameObject);
-    }
-
-    public void MoveEnemy(Vector3 velocity)
-    {
-        rb.linearVelocity = new Vector3(velocity.x, rb.linearVelocity.y, velocity.z);
-        RotateTowardsMovement(velocity);
+        if (pool != null && sourcePrefab != null) pool.ReturnPrefab(sourcePrefab, gameObject);
+        else Destroy(gameObject);
     }
     public void RotateTowardsMovement(Vector3 velocity)
     {
@@ -118,17 +168,6 @@ private void Awake()
     public void SetStrikingDistanceBool(bool isWithinStrikingDistance)
     {
         IsWithinStrikingDistance = isWithinStrikingDistance;
-    }
-
-    void IEnemyMovable.RotateTowardsMovement(Vector3 velocity)
-    {
-                Vector3 flatDirection = new Vector3(velocity.x, 0f, velocity.z);
-        if (flatDirection.sqrMagnitude > 0.01f)
-        {
-            Quaternion targetRotation = Quaternion.LookRotation(flatDirection);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * 10f);
-        }
-        RotateTowardsMovement(velocity);
     }
 
     public enum AnimationTriggerType

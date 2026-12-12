@@ -16,4 +16,6 @@ public class EnemyData : ScriptableObject
     public float meleeDamage;
     public float meleeHitRadius;
     public Projectile projectile; 
+    public float moveSpeed;
+    public float chaseRange;
 }

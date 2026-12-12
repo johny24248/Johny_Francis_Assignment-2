@@ -19,7 +19,8 @@ public class EnemyRangedAttackState : EnemyState
     public override void EnterState()
     {
         base.EnterState();
-        enemy.MoveEnemy(Vector3.zero); 
+        enemy.StopMoving();
+        timer = 0f;
         enemy.anim.SetTrigger("Attack");
     }
 
@@ -32,7 +33,6 @@ public class EnemyRangedAttackState : EnemyState
     {
         base.FrameUpdate();
 
-        enemy.MoveEnemy(Vector3.zero);
         FacePlayer();
 
         float attackCooldown = enemy.Data != null ? enemy.Data.timeBetweenAttacks : timeBetweenAttacks;
@@ -96,10 +96,5 @@ public class EnemyRangedAttackState : EnemyState
             Quaternion targetRot = Quaternion.LookRotation(lookDir) * Quaternion.Euler(0f, aimRotationOffset, 0f);
             enemy.transform.rotation = Quaternion.Slerp(enemy.transform.rotation, targetRot, Time.deltaTime * 10f);
         }
-    }
-
-    public override void PhysicsUpdate()
-    {
-        base.PhysicsUpdate();
     }
 }

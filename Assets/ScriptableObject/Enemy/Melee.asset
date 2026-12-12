@@ -14,12 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   enemyName: MeleeEnemy
   enemyType: 0
-  maxHealth: 75
-  randomMovementRange: 0
-  patrolSpeed: 0
-  chaseSpeed: 0
-  attackRange: 5
+  maxHealth: 50
+  attackRange: 1
   timeBetweenAttacks: 0
   meleeDamage: 10
   meleeHitRadius: 3
   projectile: {fileID: 0}
+  moveSpeed: 5
+  chaseRange: 10

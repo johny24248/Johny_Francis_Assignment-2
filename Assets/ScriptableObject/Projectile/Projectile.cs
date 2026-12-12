@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.ParticleSystemJobs;
 [CreateAssetMenu(fileName = "New Projectile", menuName = "Projectile")]
 public class Projectile : ScriptableObject
 {
@@ -7,4 +8,6 @@ public class Projectile : ScriptableObject
     public int damage;
     public float fireRate;
     public float projectileSpeed;
+    public ParticleSystem particlePrefab;
+    public Transform muzzlePoint;
 }

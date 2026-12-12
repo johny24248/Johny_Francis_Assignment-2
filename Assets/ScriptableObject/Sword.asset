@@ -19,3 +19,11 @@ MonoBehaviour:
   meleeDamage: 15
   meleeRange: 1.5
   meleeRadius: 2
+  throwForce: 0
+  upwardForce: 0
+  explosionDelay: 0
+  explosionRadius: 0
+  explosionDamage: 0
+  explosionForce: 0
+  explosionEffect: {fileID: 0}
+  grenadePrefab: {fileID: 0}
